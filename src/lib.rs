@@ -273,7 +273,7 @@ fn assert_image_impl<P: AsRef<std::path::Path>>(
         .parse()
         .unwrap_or_default();
 
-    if mode == Mode::Overwrite {
+    if mode == Mode::Overwrite || (mode == Mode::UpdateOnMismatch && matches!(path.try_exists(), Ok(false))) {
         actual
             .save_with_format(path, image::ImageFormat::Png)
             .map_err(|e| AssertImageError::WriteImage {
@@ -451,6 +451,22 @@ mod tests {
         assert_image("tests/tmp/initial-grid.png", &expected_image, 1.0);
         std::env::set_var("TWENTY_TWENTY", "");
         assert_image("tests/tmp/initial-grid.png", &expected_image, 1.0);
+    }
+
+    #[test]
+    fn update_creates_missing_snapshot_even_when_it_matches_the_empty_image() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let path = std::env::temp_dir().join(format!("{}.png", uuid::Uuid::new_v4()));
+        let actual = image::DynamicImage::new_rgba8(16, 16);
+
+        std::env::set_var("TWENTY_TWENTY", "update");
+        let result = try_assert_image(&path, &actual, 0.99);
+        std::env::remove_var("TWENTY_TWENTY");
+        result.unwrap();
+
+        let saved = image::open(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(saved, actual);
     }
 
     #[test]
